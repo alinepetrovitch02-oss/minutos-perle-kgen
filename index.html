@@ -411,8 +411,19 @@ function cardFor(id,curId){
     const row=document.createElement('div');row.className='history-item';row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
     row.innerHTML='<div><span>'+dmy(e.date)+'</span><strong>'+fmtT(e.sec)+'</strong></div>';
     const actions=document.createElement('div');actions.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end';
-    if(e.approved||paid){
+    if(paid){
+      const accepted=document.createElement('span');accepted.className='done-text';accepted.textContent='✓ Aceito / Pago';accepted.style.cssText='font-size:12px;font-weight:700';actions.appendChild(accepted);
+    }else if(e.approved){
       const accepted=document.createElement('span');accepted.className='done-text';accepted.textContent='✓ Aceito';accepted.style.cssText='font-size:12px;font-weight:700';actions.appendChild(accepted);
+      const undoApprove=document.createElement('button');undoApprove.type='button';undoApprove.className='btn-secondary';undoApprove.textContent='Reverter';undoApprove.style.cssText='padding:6px 10px;font-size:12px';
+      undoApprove.onclick=()=>{
+        if(c.paid){alert('Este ciclo já está pago. Desmarque o pagamento antes de reverter a aprovação.');return}
+        if(!e.approved)return;
+        if(!confirm('Reverter a aprovação deste lançamento de '+fmtT(e.sec)+'? Os minutos voltarão para Em análise.'))return;
+        const before=snap();c.approved=Math.max(0,(Number(c.approved)||0)-e.sec);e.approved=false;
+        if(!persist(before)){renderHist();return}renderHist();renderDash();
+      };
+      actions.appendChild(undoApprove);
     }else{
       const approve=document.createElement('button');approve.type='button';approve.className='btn-secondary';approve.textContent='Aprovar';approve.style.cssText='padding:6px 10px;font-size:12px';
       approve.onclick=()=>{
