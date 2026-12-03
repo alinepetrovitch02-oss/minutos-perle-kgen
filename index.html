@@ -249,6 +249,10 @@ document.querySelectorAll('#platSwitch button').forEach(function(b){
 });
 if(PLAT!=='kgen')return;
 
+/* KGeN: remove somente a Consulta Oficial de Horas; Perle permanece intacta. */
+document.getElementById('officialHoursTab').remove();
+document.getElementById('officialHoursView').remove();
+
 /* ===== KGeN: tempo em minutos e segundos; ciclos de sábado a sexta definidos pela DATA de cada lançamento ===== */
 const KEY='painelKgenV2';
 const PAY_OVERRIDES={}; // 'AAAA-MM-DD' (sábado inicial do ciclo) : 'AAAA-MM-DD' (nova data de pagamento, ex.: feriado)
@@ -272,8 +276,8 @@ const today=()=>iso(new Date());
 
 /* dados */
 function loadKs(){
-  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*30},last:null};
-  try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&typeof o==='object'&&o.cycles&&typeof o.cycles==='object'){o.settings=Object.assign({},def.settings,o.settings||{});if(!o.settings.goalsCustom){o.settings.dailyGoal=def.settings.dailyGoal;o.settings.cycleGoal=def.settings.cycleGoal}return o}}catch(e){}
+  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*30,totalsAdjust:{approved:0,rejected:0,pending:0}},last:null};
+  try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&typeof o==='object'&&o.cycles&&typeof o.cycles==='object'){o.settings=Object.assign({},def.settings,o.settings||{});o.settings.totalsAdjust=Object.assign({},def.settings.totalsAdjust,o.settings.totalsAdjust||{});if(!o.settings.goalsCustom){o.settings.dailyGoal=def.settings.dailyGoal;o.settings.cycleGoal=def.settings.cycleGoal}return o}}catch(e){}
   return def;
 }
 let ks=loadKs();
@@ -305,11 +309,17 @@ const kHist=document.createElement('section');kHist.id='kHist';kHist.hidden=true
 const kSet=document.createElement('section');kSet.id='kSet';kSet.hidden=true;
 main.append(kDash,kHist,kSet);
 
+function kAggregateTotals(applyAdjustments=true){
+  let pending=0,approved=0,paid=0,rejected=0,recorded=0;
+  Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];recorded+=tot(c);pending+=pend(c);rejected+=c.rejected||0;if(c.paid)paid+=c.approved||0;else approved+=c.approved||0});
+  if(applyAdjustments){const a=ks.settings.totalsAdjust||{};pending=Math.max(0,pending+(Number(a.pending)||0));approved=Math.max(0,approved+(Number(a.approved)||0));rejected=Math.max(0,rejected+(Number(a.rejected)||0))}
+  return {pending,approved,paid,rejected,recorded};
+}
 function renderDash(){
-  let P=0,A=0,G=0,late=0;
-  Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];P+=pend(c);if(c.paid)G+=c.approved||0;else{A+=c.approved||0;if((c.approved||0)>0&&today()>=iso(cycleFor(fromIso(id)).pay))late++}});
+  const totals=kAggregateTotals(),P=totals.pending,A=totals.approved,G=totals.paid,R=totals.rejected;
+  let late=0;Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];if(!c.paid&&(c.approved||0)>0&&today()>=iso(cycleFor(fromIso(id)).pay))late++});
   const card=(cls,l,s,extra)=>'<div class="card '+cls+'"'+(extra||'')+'><div class="label">'+l+'</div><div class="big">'+fmtT(s)+'</div><div class="sub">'+val(s)+'</div></div>';
-  document.getElementById('kSummary').innerHTML='<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('blue','Pagos',G,' style="grid-column:1/-1"')+'</section>'
+  document.getElementById('kSummary').innerHTML='<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G,' style="grid-column:1/-1"')+'</section>'
     +(late?'<p class="hint left-text" style="margin:8px 2px 0">Você tem '+late+' ciclo(s) com pagamento previsto já passado. Confira no Histórico.</p>':'');
   const cur=cycleFor(new Date()),cc=ks.cycles[cur.id],set=ks.settings;
   let daily=0;Object.keys(ks.cycles).forEach(id=>ks.cycles[id].entries.forEach(e=>{if(e.date===today())daily+=e.sec}));
@@ -408,11 +418,12 @@ function cardFor(id,curId){
   const head=document.createElement('div');head.className='history-head';head.innerHTML='<h2>Configurações</h2>';
   const fin=sec('Valores financeiros (KGeN)','<p class="settings-note">Valor pago por hora (em dólar) e cotação do dólar. Os valores em reais não consideram taxas.</p><div class="settings-grid"><div><label for="kHourly">Valor por hora (US$)</label><input id="kHourly" type="text" inputmode="decimal" autocomplete="off"></div><div><label for="kFx">Cotação do dólar (R$)</label><input id="kFx" type="text" inputmode="decimal" autocomplete="off"></div></div><div class="settings-actions"><button id="kSaveFin" type="button">Salvar</button></div>');
   const goals=sec('Metas','<p class="settings-note">A meta diária conta o tempo lançado em cada dia. A meta do ciclo (sábado a sexta) conta o tempo gravado no ciclo, menos o reprovado, e reinicia sozinha.</p><div class="settings-grid"><div><label for="kDaily">Meta diária (minutos)</label><input id="kDaily" type="number" min="1" step="1" inputmode="numeric"></div><div><label for="kCycle">Meta do ciclo (minutos)</label><input id="kCycle" type="number" min="1" step="1" inputmode="numeric"></div></div><div class="settings-actions"><button id="kSaveGoals" type="button">Salvar metas</button></div>');
+  const totals=sec('Atualizar minutos da KGeN','<p class="settings-note">Ajuste os totais acumulados exibidos no Painel. Aprovados são os que ainda estão a receber; minutos pagos continuam separados e são controlados exclusivamente no Histórico. Esta correção não altera os lançamentos individuais dos ciclos.</p><div class="settings-grid"><div><label for="kTotalApproved">Minutos aceitos/aprovados (a receber)</label><input id="kTotalApproved" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="kTotalRejected">Minutos reprovados</label><input id="kTotalRejected" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="kTotalPending">Minutos em análise</label><input id="kTotalPending" type="number" min="0" step="1" inputmode="numeric"></div></div><div class="settings-actions"><button id="kSaveTotals" type="button">Atualizar minutos</button></div>');
   const reset=sec('Zerar dados da KGeN','<p class="settings-note">Apaga apenas os dados da KGeN neste aparelho (a Perle não é afetada). Não dá para recuperar.</p><div class="settings-actions"><button id="kReset" type="button" class="btn-danger">Zerar dados da KGeN</button></div>');
   const nameSec=document.getElementById('saveProfileNameBtn').closest('section'),updSec=document.getElementById('updateAppBtn').closest('section');
-  kSet.append(head,nameSec,fin,goals,updSec,reset);
+  kSet.append(head,nameSec,fin,goals,totals,updSec,reset);
   const fmt=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:6});
-  window.__kFill=function(){document.getElementById('kHourly').value=fmt(ks.settings.hourly);document.getElementById('kFx').value=fmt(ks.settings.fx);document.getElementById('kDaily').value=ks.settings.dailyGoal;document.getElementById('kCycle').value=ks.settings.cycleGoal};
+  window.__kFill=function(){document.getElementById('kHourly').value=fmt(ks.settings.hourly);document.getElementById('kFx').value=fmt(ks.settings.fx);document.getElementById('kDaily').value=ks.settings.dailyGoal;document.getElementById('kCycle').value=ks.settings.cycleGoal;const t=kAggregateTotals();document.getElementById('kTotalApproved').value=Math.floor(t.approved/60);document.getElementById('kTotalRejected').value=Math.floor(t.rejected/60);document.getElementById('kTotalPending').value=Math.floor(t.pending/60)};
   document.getElementById('kSaveFin').onclick=()=>{
     const h=parseDecimal(document.getElementById('kHourly').value),f=parseDecimal(document.getElementById('kFx').value);
     if(!Number.isFinite(h)||h<=0||!Number.isFinite(f)||f<=0){alert('Informe valores válidos maiores que zero.');return}
@@ -425,6 +436,15 @@ function cardFor(id,curId){
     const before=snap();ks.settings.dailyGoal=d;ks.settings.cycleGoal=c;ks.settings.goalsCustom=true;
     if(!persist(before))return;renderDash();alert('Metas atualizadas.');
   };
+  document.getElementById('kSaveTotals').onclick=()=>{
+    const ids=['kTotalApproved','kTotalRejected','kTotalPending'],vals=ids.map(id=>toInt(document.getElementById(id).value));
+    if(vals.some(v=>v===null)){alert('Informe os três totais com números inteiros iguais ou maiores que zero.');return}
+    const [approvedMin,rejectedMin,pendingMin]=vals,base=kAggregateTotals(false);
+    const approved=approvedMin*60,rejected=rejectedMin*60,pending=pendingMin*60;
+    if(approved+rejected+pending+base.paid>base.recorded){alert('A soma de aprovados, reprovados, em análise e pagos não pode ultrapassar o total de tempo gravado na KGeN ('+fmtT(base.recorded)+').');return}
+    const before=snap();ks.settings.totalsAdjust={approved:approved-base.approved,rejected:rejected-base.rejected,pending:pending-base.pending};
+    if(!persist(before))return;window.__kFill();renderDash();alert('Totais da KGeN atualizados. O Histórico de pagamentos não foi alterado.');
+  };
   document.getElementById('kReset').onclick=()=>{
     if(!confirm('Tem certeza? Todos os dados da KGeN neste aparelho serão apagados e não poderão ser recuperados.'))return;
     if(!confirm('Última confirmação: apagar tudo da KGeN e começar do zero?'))return;
@@ -436,12 +456,10 @@ function cardFor(id,curId){
 /* navegação (a KGeN usa suas próprias telas) */
 showView=function(v){
   ['dashboardView','historyView','settingsView'].forEach(id=>{document.getElementById(id).hidden=true});
-  document.getElementById('officialHoursView').hidden=v!=='official';
   kDash.hidden=v!=='dashboard';kHist.hidden=v!=='history';kSet.hidden=v!=='settings';
   document.getElementById('dashboardTab').className=v==='dashboard'?'':'btn-secondary';
   document.getElementById('historyTab').className=v==='history'?'':'btn-secondary';
   document.getElementById('settingsTab').className=v==='settings'?'':'btn-secondary';
-  document.getElementById('officialHoursTab').className='official-nav btn-secondary'+(v==='official'?' active':'');
   if(v==='dashboard')renderDash();if(v==='history')renderHist();if(v==='settings')window.__kFill();
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!kDash.hidden)renderDash()});
