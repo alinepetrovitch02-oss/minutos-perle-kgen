@@ -323,7 +323,10 @@ function renderDash(){
   const totals=kAggregateTotals(),P=totals.pending,A=totals.approved,G=totals.paid,R=totals.rejected;
   let late=0;Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];if(!c.paid&&(c.approved||0)>0&&today()>=iso(cycleFor(fromIso(id)).pay))late++});
   const card=(cls,l,s,extra)=>'<div class="card '+cls+'"'+(extra||'')+'><div class="label">'+l+'</div><div class="big">'+fmtT(s)+'</div><div class="sub">'+val(s)+'</div></div>';
-  document.getElementById('kSummary').innerHTML='<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G)+'</section>'
+  const lifetimeTotal=totals.recorded;
+  const lifetimePaid=Object.keys(ks.cycles).reduce((sum,id)=>{const c=ks.cycles[id];return sum+(c.paid?(c.approved||0):0)},0);
+  document.getElementById('kSummary').innerHTML='<section class="card lifetime-card"><div class="label">Resumo desde o início</div><div class="lifetime-grid"><div class="lifetime-metric"><div class="lifetime-value">'+fmtT(lifetimeTotal)+'</div><div class="lifetime-label">Minutos desde o início · total geral</div></div><div class="lifetime-metric"><div class="lifetime-value">'+fmtT(lifetimePaid)+'</div><div class="lifetime-label">Já foi pago</div></div></div></section>'
+    +'<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G)+'</section>'
     +(late?'<p class="hint left-text" style="margin:8px 2px 0">Você tem '+late+' ciclo(s) com pagamento previsto já passado. Confira no Histórico.</p>':'');
   const cur=cycleFor(new Date()),cc=ks.cycles[cur.id],set=ks.settings;
   let daily=0;Object.keys(ks.cycles).forEach(id=>ks.cycles[id].entries.forEach(e=>{if(e.date===today())daily+=e.sec}));
