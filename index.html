@@ -268,15 +268,18 @@ function mk(start,end,pay){return{id:iso(start),start,end,pay,label:dm(start)+' 
 function cycleFor(date){
   const day=new Date(date.getFullYear(),date.getMonth(),date.getDate()),di=iso(day);
   if(di>=TRANSITION.start&&di<=TRANSITION.end)return mk(fromIso(TRANSITION.start),fromIso(TRANSITION.end),fromIso(TRANSITION.pay));
-  const start=addDays(day,-((day.getDay()+1)%7)),end=addDays(start,6);
-  const pay=PAY_OVERRIDES[iso(start)]?fromIso(PAY_OVERRIDES[iso(start)]):addDays(end,10);
+  const startDay=Number.isInteger(ks.settings.cycleStartDay)?ks.settings.cycleStartDay:6;
+  const cycleLength=Number.isInteger(ks.settings.cycleLengthDays)?ks.settings.cycleLengthDays:7;
+  const payoutDelay=Number.isInteger(ks.settings.payoutDelayDays)?ks.settings.payoutDelayDays:10;
+  const start=addDays(day,-((day.getDay()-startDay+7)%7)),end=addDays(start,cycleLength-1);
+  const pay=PAY_OVERRIDES[iso(start)]?fromIso(PAY_OVERRIDES[iso(start)]):addDays(end,payoutDelay);
   return mk(start,end,pay);
 }
 const today=()=>iso(new Date());
 
 /* dados */
 function loadKs(){
-  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*30,totalsAdjust:{approved:0,rejected:0,pending:0}},last:null};
+  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*30,cycleStartDay:6,cycleLengthDays:7,payoutDelayDays:10,totalsAdjust:{approved:0,rejected:0,pending:0}},last:null};
   try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&typeof o==='object'&&o.cycles&&typeof o.cycles==='object'){o.settings=Object.assign({},def.settings,o.settings||{});o.settings.totalsAdjust=Object.assign({},def.settings.totalsAdjust,o.settings.totalsAdjust||{});if(!o.settings.goalsCustom){o.settings.dailyGoal=def.settings.dailyGoal;o.settings.cycleGoal=def.settings.cycleGoal}return o}}catch(e){}
   return def;
 }
@@ -437,12 +440,13 @@ function cardFor(id,curId){
   const head=document.createElement('div');head.className='history-head';head.innerHTML='<h2>Configurações</h2>';
   const fin=sec('Valores financeiros (KGeN)','<p class="settings-note">Valor pago por hora (em dólar) e cotação do dólar. Os valores em reais não consideram taxas.</p><div class="settings-grid"><div><label for="kHourly">Valor por hora (US$)</label><input id="kHourly" type="text" inputmode="decimal" autocomplete="off"></div><div><label for="kFx">Cotação do dólar (R$)</label><input id="kFx" type="text" inputmode="decimal" autocomplete="off"></div></div><div class="settings-actions"><button id="kSaveFin" type="button">Salvar</button></div>');
   const goals=sec('Metas','<p class="settings-note">A meta diária conta o tempo lançado em cada dia. A meta do ciclo (sábado a sexta) conta o tempo gravado no ciclo, menos o reprovado, e reinicia sozinha.</p><div class="settings-grid"><div><label for="kDaily">Meta diária (minutos)</label><input id="kDaily" type="number" min="1" step="1" inputmode="numeric"></div><div><label for="kCycle">Meta do ciclo (minutos)</label><input id="kCycle" type="number" min="1" step="1" inputmode="numeric"></div></div><div class="settings-actions"><button id="kSaveGoals" type="button">Salvar metas</button></div>');
+  const schedule=sec('Calendário de ciclos e pagamentos','<p class="settings-note">Ajuste estas regras se a KGeN mudar o calendário oficial. Os novos lançamentos serão associados aos ciclos conforme estas opções; pagamentos são calculados a partir do fim de cada ciclo.</p><div class="settings-grid"><div><label for="kCycleStartDay">Dia de início do ciclo</label><select id="kCycleStartDay"><option value="0">Domingo</option><option value="1">Segunda-feira</option><option value="2">Terça-feira</option><option value="3">Quarta-feira</option><option value="4">Quinta-feira</option><option value="5">Sexta-feira</option><option value="6">Sábado</option></select></div><div><label for="kCycleLength">Duração do ciclo (dias)</label><input id="kCycleLength" type="number" min="1" max="31" step="1" inputmode="numeric"></div><div><label for="kPayoutDelay">Dias após o fim do ciclo para pagar</label><input id="kPayoutDelay" type="number" min="0" max="60" step="1" inputmode="numeric"></div></div><div class="settings-actions"><button id="kSaveSchedule" type="button">Salvar calendário</button></div>');
   const totals=sec('Atualizar minutos da KGeN','<p class="settings-note">Ajuste os totais acumulados exibidos no Painel. Aprovados são os que ainda estão a receber; minutos pagos continuam separados e são controlados exclusivamente no Histórico. Esta correção não altera os lançamentos individuais dos ciclos.</p><div class="settings-grid"><div><label for="kTotalApproved">Minutos aceitos/aprovados (a receber)</label><input id="kTotalApproved" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="kTotalRejected">Minutos reprovados</label><input id="kTotalRejected" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="kTotalPending">Minutos em análise</label><input id="kTotalPending" type="number" min="0" step="1" inputmode="numeric"></div></div><div class="settings-actions"><button id="kSaveTotals" type="button">Atualizar minutos</button></div>');
   const reset=sec('Zerar dados da KGeN','<p class="settings-note">Apaga apenas os dados da KGeN neste aparelho (a Perle não é afetada). Não dá para recuperar.</p><div class="settings-actions"><button id="kReset" type="button" class="btn-danger">Zerar dados da KGeN</button></div>');
   const nameSec=document.getElementById('saveProfileNameBtn').closest('section'),updSec=document.getElementById('updateAppBtn').closest('section');
-  kSet.append(head,nameSec,fin,goals,totals,updSec,reset);
+  kSet.append(head,nameSec,fin,goals,schedule,totals,updSec,reset);
   const fmt=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:6});
-  window.__kFill=function(){document.getElementById('kHourly').value=fmt(ks.settings.hourly);document.getElementById('kFx').value=fmt(ks.settings.fx);document.getElementById('kDaily').value=ks.settings.dailyGoal;document.getElementById('kCycle').value=ks.settings.cycleGoal;const t=kAggregateTotals();document.getElementById('kTotalApproved').value=Math.floor(t.approved/60);document.getElementById('kTotalRejected').value=Math.floor(t.rejected/60);document.getElementById('kTotalPending').value=Math.floor(t.pending/60)};
+  window.__kFill=function(){document.getElementById('kHourly').value=fmt(ks.settings.hourly);document.getElementById('kFx').value=fmt(ks.settings.fx);document.getElementById('kDaily').value=ks.settings.dailyGoal;document.getElementById('kCycle').value=ks.settings.cycleGoal;document.getElementById('kCycleStartDay').value=Number.isInteger(ks.settings.cycleStartDay)?ks.settings.cycleStartDay:6;document.getElementById('kCycleLength').value=Number.isInteger(ks.settings.cycleLengthDays)?ks.settings.cycleLengthDays:7;document.getElementById('kPayoutDelay').value=Number.isInteger(ks.settings.payoutDelayDays)?ks.settings.payoutDelayDays:10;const t=kAggregateTotals();document.getElementById('kTotalApproved').value=Math.floor(t.approved/60);document.getElementById('kTotalRejected').value=Math.floor(t.rejected/60);document.getElementById('kTotalPending').value=Math.floor(t.pending/60)};
   document.getElementById('kSaveFin').onclick=()=>{
     const h=parseDecimal(document.getElementById('kHourly').value),f=parseDecimal(document.getElementById('kFx').value);
     if(!Number.isFinite(h)||h<=0||!Number.isFinite(f)||f<=0){alert('Informe valores válidos maiores que zero.');return}
@@ -454,6 +458,17 @@ function cardFor(id,curId){
     if(!Number.isSafeInteger(d)||d<=0||!Number.isSafeInteger(c)||c<=0){alert('Informe metas inteiras maiores que zero.');return}
     const before=snap();ks.settings.dailyGoal=d;ks.settings.cycleGoal=c;ks.settings.goalsCustom=true;
     if(!persist(before))return;renderDash();alert('Metas atualizadas.');
+  };
+  document.getElementById('kSaveSchedule').onclick=()=>{
+    const start=Number(document.getElementById('kCycleStartDay').value);
+    const length=Number(document.getElementById('kCycleLength').value);
+    const delay=Number(document.getElementById('kPayoutDelay').value);
+    if(!Number.isInteger(start)||start<0||start>6||!Number.isInteger(length)||length<1||length>31||!Number.isInteger(delay)||delay<0||delay>60){alert('Confira o dia de início, a duração (1 a 31 dias) e o prazo de pagamento (0 a 60 dias).');return}
+    const before=snap();
+    ks.settings.cycleStartDay=start;ks.settings.cycleLengthDays=length;ks.settings.payoutDelayDays=delay;
+    if(!persist(before))return;
+    renderDash();renderHist();window.__kFill();
+    alert('Calendário da KGeN atualizado. Os próximos lançamentos usarão as novas regras; os registros e pagamentos já existentes foram preservados.');
   };
   document.getElementById('kSaveTotals').onclick=()=>{
     const ids=['kTotalApproved','kTotalRejected','kTotalPending'],vals=ids.map(id=>toInt(document.getElementById(id).value));
