@@ -320,23 +320,42 @@ function kAggregateTotals(applyAdjustments=true){
   return {pending,approved,paid,rejected,recorded};
 }
 function renderDash(){
-  const totals=kAggregateTotals(),P=totals.pending,A=totals.approved,G=totals.paid,R=totals.rejected;
+  const totals=kAggregateTotals();
   let late=0;Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];if(!c.paid&&(c.approved||0)>0&&today()>=iso(cycleFor(fromIso(id)).pay))late++});
-  const card=(cls,l,s,extra)=>'<div class="card '+cls+'"'+(extra||'')+'><div class="label">'+l+'</div><div class="big">'+fmtT(s)+'</div><div class="sub">'+val(s)+'</div></div>';
+  const card=(cls,l,s)=>'<div class="card '+cls+'"><div class="label">'+l+'</div><div class="big">'+fmtT(s)+'</div><div class="sub">'+val(s)+'</div></div>';
   const lifetimeTotal=totals.recorded;
   const lifetimePaid=Object.keys(ks.cycles).reduce((sum,id)=>{const c=ks.cycles[id];return sum+(c.paid?(c.approved||0):0)},0);
+  const cur=cycleFor(new Date()),set=ks.settings;
+  // Os quatro cartões principais mostram exclusivamente os números do ciclo atual.
+  // Lançamentos são agrupados pelas datas, para continuar corretos se o calendário mudar.
+  const cycleStart=iso(cur.start),cycleEnd=iso(cur.end);
+  let cycleRecorded=0,cycleAccepted=0,cycleRejected=0,daily=0;
+  Object.entries(ks.cycles).forEach(([id,c])=>{
+    const entries=Array.isArray(c.entries)?c.entries:[];
+    const inCycle=entries.filter(e=>e.date>=cycleStart&&e.date<=cycleEnd);
+    if(id===cur.id){
+      cycleRecorded+=tot(c);
+      cycleAccepted+=Number(c.approved)||0;
+      cycleRejected+=Number(c.rejected)||0;
+    }else if(inCycle.length){
+      cycleRecorded+=inCycle.reduce((sum,e)=>sum+e.sec,0);
+      cycleAccepted+=inCycle.reduce((sum,e)=>sum+(e.approved?e.sec:0),0);
+      if(inCycle.length===entries.length)cycleRejected+=Number(c.rejected)||0;
+    }
+    entries.forEach(e=>{if(e.date===today())daily+=e.sec});
+  });
+  cycleAccepted=Math.min(cycleAccepted,Math.max(0,cycleRecorded-cycleRejected));
+  const cyclePending=Math.max(0,cycleRecorded-cycleAccepted-cycleRejected);
   document.getElementById('kSummary').innerHTML='<section class="card lifetime-card"><div class="label">Resumo desde o início</div><div class="lifetime-grid"><div class="lifetime-metric"><div class="lifetime-value">'+fmtT(lifetimeTotal)+'</div><div class="lifetime-label">Minutos desde o início · total geral</div></div><div class="lifetime-metric"><div class="lifetime-value">'+fmtT(lifetimePaid)+'</div><div class="lifetime-label">Já foi pago</div></div></div></section>'
-    +'<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G)+'</section>'
+    +'<div class="label" style="margin:10px 2px 6px">Resumo do ciclo atual</div><section class="grid">'+card('green','Aceitos',cycleAccepted)+card('blue','Gravado total',cycleRecorded)+card('yellow','Em análise',cyclePending)+card('red','Reprovados',cycleRejected)+'</section>'
     +(late?'<p class="hint left-text" style="margin:8px 2px 0">Você tem '+late+' ciclo(s) com pagamento previsto já passado. Confira no Histórico.</p>':'');
-  const cur=cycleFor(new Date()),cc=ks.cycles[cur.id],set=ks.settings;
-  let daily=0;Object.keys(ks.cycles).forEach(id=>ks.cycles[id].entries.forEach(e=>{if(e.date===today())daily+=e.sec}));
-  const dg=set.dailyGoal*60,cg=set.cycleGoal*60,valid=cc?Math.max(0,tot(cc)-(cc.rejected||0)):0;
+  const dg=set.dailyGoal*60,cg=set.cycleGoal*60,valid=Math.max(0,cycleRecorded-cycleRejected);
   const bar=(x,g)=>'<div class="progress"><div class="fill" style="width:'+Math.min(100,g?x/g*100:0)+'%"></div></div>';
   document.getElementById('kGoals').innerHTML=
    '<section class="glass"><div class="line"><strong>Meta diária</strong><strong class="progress-count">'+fmtT(daily)+' / '+nf.format(set.dailyGoal)+' min</strong></div>'+bar(daily,dg)+'<div class="line tiny"><span class="left-text">Faltam: '+fmtT(Math.max(0,dg-daily))+'</span><span class="done-text">Feitos: '+fmtT(daily)+'</span></div></section>'
   +'<section class="glass"><div class="line"><div class="month-heading"><strong>Meta do ciclo</strong><span class="month-caption">Ciclo '+cur.label+' · pagamento em '+cur.payLabel+'</span></div><strong class="progress-count">'+fmtT(valid)+' / '+nf.format(set.cycleGoal)+' min</strong></div>'+bar(valid,cg)+'<div class="line tiny"><span class="left-text">Faltam '+fmtT(Math.max(0,cg-valid))+'</span><span class="done-text">'+(cg?(valid/cg*100).toLocaleString('pt-BR',{maximumFractionDigits:2}):0)+'% concluído</span></div></section>';
-  const ap=cc?cc.approved||0:0,tc=(x,cls,l,s)=>'<div class="cycle-total-card '+cls+'"><div class="cycle-total-label">'+l+'</div><strong class="cycle-total-amount"><span class="cycle-total-usd">'+usd(s/3600*set.hourly)+'</span><span class="cycle-total-brl">'+brl(s/3600*set.hourly*set.fx)+'</span></strong></div>';
-  document.getElementById('kTotals').innerHTML='<section class="cycle-total-grid">'+tc(0,'cycle-total-potential','Gravado no ciclo (se tudo for aceito)',valid)+tc(0,'cycle-total-approved','Aprovados no ciclo',ap)+'</section>'
+  const ap=cycleAccepted,tc=(cls,l,s)=>'<div class="cycle-total-card '+cls+'"><div class="cycle-total-label">'+l+'</div><strong class="cycle-total-amount"><span class="cycle-total-usd">'+usd(s/3600*set.hourly)+'</span><span class="cycle-total-brl">'+brl(s/3600*set.hourly*set.fx)+'</span></strong></div>';
+  document.getElementById('kTotals').innerHTML='<section class="cycle-total-grid">'+tc('cycle-total-approved','Aprovados no ciclo',ap)+tc('cycle-total-potential','Gravado no ciclo (se tudo for aceito)',valid)+'</section>'
     +'<p class="hint">Base: US$ '+set.hourly.toFixed(2)+' por hora, convertido para reais pela cotação das Configurações. Não considera taxas.</p>';
 }
 
