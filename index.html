@@ -319,7 +319,7 @@ function renderDash(){
   const totals=kAggregateTotals(),P=totals.pending,A=totals.approved,G=totals.paid,R=totals.rejected;
   let late=0;Object.keys(ks.cycles).forEach(id=>{const c=ks.cycles[id];if(!c.paid&&(c.approved||0)>0&&today()>=iso(cycleFor(fromIso(id)).pay))late++});
   const card=(cls,l,s,extra)=>'<div class="card '+cls+'"'+(extra||'')+'><div class="label">'+l+'</div><div class="big">'+fmtT(s)+'</div><div class="sub">'+val(s)+'</div></div>';
-  document.getElementById('kSummary').innerHTML='<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G,' style="grid-column:1/-1"')+'</section>'
+  document.getElementById('kSummary').innerHTML='<section class="grid">'+card('yellow','Em análise',P)+card('green','Aprovados (a receber)',A)+card('red','Reprovados',R)+card('blue','Pagos',G)+'</section>'
     +(late?'<p class="hint left-text" style="margin:8px 2px 0">Você tem '+late+' ciclo(s) com pagamento previsto já passado. Confira no Histórico.</p>':'');
   const cur=cycleFor(new Date()),cc=ks.cycles[cur.id],set=ks.settings;
   let daily=0;Object.keys(ks.cycles).forEach(id=>ks.cycles[id].entries.forEach(e=>{if(e.date===today())daily+=e.sec}));
