@@ -384,16 +384,31 @@ function cardFor(id,curId){
   c.entries.slice().sort((x,y)=>(y.date+y.at).localeCompare(x.date+x.at)).forEach(e=>{
     const row=document.createElement('div');row.className='history-item';row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
     row.innerHTML='<div><span>'+dmy(e.date)+'</span><strong>'+fmtT(e.sec)+'</strong></div>';
+    const actions=document.createElement('div');actions.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end';
+    if(e.approved||paid){
+      const accepted=document.createElement('span');accepted.className='done-text';accepted.textContent='✓ Aceito';accepted.style.cssText='font-size:12px;font-weight:700';actions.appendChild(accepted);
+    }else{
+      const approve=document.createElement('button');approve.type='button';approve.className='btn-secondary';approve.textContent='Aprovar';approve.style.cssText='padding:6px 10px;font-size:12px';
+      approve.onclick=()=>{
+        if(c.paid){alert('Este ciclo já está pago.');return}
+        if(e.approved)return;
+        if(e.sec>pend(c)){alert('Não há minutos suficientes em análise para aprovar este lançamento. Confira os totais do ciclo.');return}
+        const before=snap();c.approved=(c.approved||0)+e.sec;e.approved=true;
+        if(!persist(before)){renderHist();return}renderHist();renderDash();
+      };
+      actions.appendChild(approve);
+    }
     const rm=document.createElement('button');rm.type='button';rm.className='remove-record';rm.textContent='Remover';
     rm.onclick=()=>{
       if(paid){alert('Desmarque o pagamento deste ciclo antes de remover lançamentos.');return}
-      if(total-e.sec<appr+(c.rejected||0)){alert('Os aprovados passariam do total. Ajuste os aprovados e os minutos em análise antes de remover este lançamento.');return}
+      const approvedAfterRemoval=Math.max(0,(c.approved||0)-(e.approved?e.sec:0));
+      if(total-e.sec<approvedAfterRemoval+(c.rejected||0)){alert('Os aprovados passariam do total. Ajuste os aprovados e os minutos em análise antes de remover este lançamento.');return}
       if(!confirm('Remover o lançamento de '+fmtT(e.sec)+' do dia '+dmy(e.date)+'?'))return;
-      const before=snap();c.entries=c.entries.filter(x=>x.id!==e.id);if(ks.last&&ks.last.id===e.id)ks.last=null;
+      const before=snap();if(e.approved)c.approved=approvedAfterRemoval;c.entries=c.entries.filter(x=>x.id!==e.id);if(ks.last&&ks.last.id===e.id)ks.last=null;
       if(!c.entries.length&&!c.approved&&!c.rejected)delete ks.cycles[id];
       if(!persist(before)){renderHist();return}renderHist();renderDash();
     };
-    row.appendChild(rm);list.appendChild(row);
+    actions.appendChild(rm);row.appendChild(actions);list.appendChild(row);
   });
   el.querySelector('.k-save').onclick=()=>{
     const a=readT(el,'a'),p=readT(el,'p');
@@ -405,8 +420,12 @@ function cardFor(id,curId){
   el.querySelector('.k-pay').onclick=()=>{
     const before=snap();
     if(paid){if(!confirm('Desmarcar o pagamento do ciclo '+cy.label+'?'))return;c.paid=false;delete c.paidAt}
-    else{if(appr<=0){alert('Este ciclo não tem tempo aprovado para marcar como pago.');return}
-      if(!confirm('Marcar '+fmtT(appr)+' do ciclo '+cy.label+' como pagos?'))return;c.paid=true;c.paidAt=new Date().toISOString()}
+    else{
+      const acceptedToPay=Math.max(0,total-(c.rejected||0));
+      if(acceptedToPay<=0){alert('Este ciclo não tem minutos aceitos para marcar como pagos.');return}
+      if(!confirm('Marcar '+fmtT(acceptedToPay)+' do ciclo '+cy.label+' como pagos? Todos os minutos ainda não reprovados serão considerados aceitos.'))return;
+      c.approved=acceptedToPay;c.entries.forEach(entry=>{entry.approved=true});c.paid=true;c.paidAt=new Date().toISOString();
+    }
     if(!persist(before)){renderHist();return}renderHist();renderDash();
   };
   return el;
