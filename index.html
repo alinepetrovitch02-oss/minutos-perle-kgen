@@ -257,7 +257,7 @@ if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.s
   const suffix=(typeof SFX!=='undefined'?SFX:'');
   const promptKey='painelMinutosNovaAtualizacaoPerguntadaV6'+suffix;
   try{if(localStorage.getItem(promptKey)==='1')return;}catch(e){return;}
-  const accepted=confirm('✨ NOVA ATUALIZAÇÃO DO MEUS MINUTOS!\n\nAgora o aplicativo comemora quando você conclui sua meta diária ou a meta do ciclo, com uma mensagem especial e confetes. Se concluir as duas, as conquistas aparecem juntas!\n\nDeseja atualizar agora? Seus minutos, pagamentos, metas e histórico serão preservados.');
+  const accepted=confirm('✨ NOVA ATUALIZAÇÃO DO MEUS MINUTOS!\n\nHá uma nova versão disponível para o aplicativo.\n\nDeseja atualizar agora? Seus minutos, pagamentos, metas e histórico serão preservados.');
   try{localStorage.setItem(promptKey,'1');}catch(e){}
   if(!accepted)return;
   try{const response=await fetch('./index.html?check='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('offline');}
