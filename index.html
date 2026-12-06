@@ -304,7 +304,7 @@ let persistStartupState=!initialSetupPending;try{if(localStorage.getItem(FIRSTSE
 // Aviso de nova atualização: a chave V4 identifica esta publicação; incremente em cada nova versão.
 (async function(){
   const platformSuffix=(typeof SFX!=='undefined'?SFX:'');
-  const updatePromptKey='painelMinutosNovaAtualizacaoPerguntadaV10'+platformSuffix;
+  const updatePromptKey='painelMinutosNovaAtualizacaoPerguntadaV11'+platformSuffix;
   try{if(localStorage.getItem(updatePromptKey)==='1')return;}catch(e){return;}
   const accepted=confirm('Há uma nova versão do app disponível. Deseja atualizar?');
   try{localStorage.setItem(updatePromptKey,'1');}catch(e){}
@@ -527,8 +527,8 @@ const today=()=>iso(new Date());
 
 /* dados */
 function loadKs(){
-  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*30,cycleStartDay:6,cycleEndDay:5,cycleLengthDays:7,payoutDelayDays:10,totalsAdjust:{approved:0,rejected:0,pending:0}},last:null};
-  try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&typeof o==='object'&&o.cycles&&typeof o.cycles==='object'){o.settings=Object.assign({},def.settings,o.settings||{});o.settings.totalsAdjust=Object.assign({},def.settings.totalsAdjust,o.settings.totalsAdjust||{});if(!o.settings.goalsCustom){o.settings.dailyGoal=def.settings.dailyGoal;o.settings.cycleGoal=def.settings.cycleGoal}return o}}catch(e){}
+  const def={v:2,cycles:{},settings:{hourly:2.7,fx:5.83,dailyGoal:90,cycleGoal:90*7,cycleStartDay:6,cycleEndDay:5,cycleLengthDays:7,payoutDelayDays:10,totalsAdjust:{approved:0,rejected:0,pending:0}},last:null};
+  try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&typeof o==='object'&&o.cycles&&typeof o.cycles==='object'){o.settings=Object.assign({},def.settings,o.settings||{});o.settings.totalsAdjust=Object.assign({},def.settings.totalsAdjust,o.settings.totalsAdjust||{});if(!o.settings.goalsCustom){o.settings.dailyGoal=def.settings.dailyGoal;o.settings.cycleGoal=o.settings.dailyGoal*(Number.isInteger(o.settings.cycleLengthDays)&&o.settings.cycleLengthDays>0?o.settings.cycleLengthDays:7)}return o}}catch(e){}
   return def;
 }
 let ks=loadKs();
